@@ -11,7 +11,6 @@ import android.os.Build;
 import android.os.IBinder;
 import android.support.v4.media.session.PlaybackStateCompat;
 import android.view.KeyEvent;
-import androidx.core.content.ContextCompat;
 
 import com.facebook.react.bridge.ReactApplicationContext;
 
@@ -233,30 +232,39 @@ public class MusicControlNotification {
 
         public void forceForeground() {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
-            if (MusicControlModule.INSTANCE == null || MusicControlModule.INSTANCE.notification == null
-                    || MusicControlModule.INSTANCE.nb == null) {
+            MusicControlModule module = MusicControlModule.INSTANCE;
+            if (module == null) {
                 stopSelf();
                 return;
             }
-            // Note: no isAppInForeground() check here. The init()-level check already gated
-            // the bindService call that led here; repeating the check in release builds
-            // produces false negatives (likely R8 reshaping getMyMemoryState evaluation),
-            // firing stopSelf() and destroying the service mid-setup. If startForeground
-            // actually fails due to OS foreground restrictions, the catch below handles it.
-            try {
-                Intent intent = new Intent(this, MusicControlNotification.NotificationService.class);
-                ContextCompat.startForegroundService(this, intent);
-                notification = MusicControlModule.INSTANCE.notification
-                        .prepareNotification(MusicControlModule.INSTANCE.nb, false);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    startForeground(MusicControlModule.INSTANCE.getNotificationId(), notification,
-                            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-                } else {
-                    startForeground(MusicControlModule.INSTANCE.getNotificationId(), notification);
+            // Holds the module lock so stopControl() runs entirely before or after this start, never in between.
+            synchronized (module) {
+                MusicControlNotification moduleNotification = module.notification;
+                NotificationCompat.Builder builder = module.nb;
+                if (moduleNotification == null || builder == null) {
+                    stopSelf();
+                    return;
                 }
-            } catch (Exception ex) {
-                ex.printStackTrace();
-                stopSelf();
+                // Note: no isAppInForeground() check here. The init()-level check already gated
+                // the bindService call that led here; repeating the check in release builds
+                // produces false negatives (likely R8 reshaping getMyMemoryState evaluation),
+                // firing stopSelf() and destroying the service mid-setup. If startForeground
+                // actually fails due to OS foreground restrictions, the catch below handles it.
+                try {
+                    notification = moduleNotification.prepareNotification(builder, false);
+                    Intent intent = new Intent(this, MusicControlNotification.NotificationService.class);
+                    // startForegroundService would crash the app if this service stopped before startForeground.
+                    startService(intent);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        startForeground(module.getNotificationId(), notification,
+                                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+                    } else {
+                        startForeground(module.getNotificationId(), notification);
+                    }
+                } catch (Exception ex) {
+                    ex.printStackTrace();
+                    stopSelf();
+                }
             }
         }
 
