@@ -239,7 +239,9 @@ public class MusicControlNotification {
             }
             // Holds the module lock so stopControl() runs entirely before or after this start, never in between.
             synchronized (module) {
-                if (module.notification == null || module.nb == null) {
+                MusicControlNotification moduleNotification = module.notification;
+                NotificationCompat.Builder builder = module.nb;
+                if (moduleNotification == null || builder == null) {
                     stopSelf();
                     return;
                 }
@@ -249,7 +251,7 @@ public class MusicControlNotification {
                 // firing stopSelf() and destroying the service mid-setup. If startForeground
                 // actually fails due to OS foreground restrictions, the catch below handles it.
                 try {
-                    notification = module.notification.prepareNotification(module.nb, false);
+                    notification = moduleNotification.prepareNotification(builder, false);
                     Intent intent = new Intent(this, MusicControlNotification.NotificationService.class);
                     // startForegroundService would crash the app if this service stopped before startForeground.
                     startService(intent);
