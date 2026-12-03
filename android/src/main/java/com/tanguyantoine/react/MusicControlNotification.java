@@ -11,7 +11,6 @@ import android.os.Build;
 import android.os.IBinder;
 import android.support.v4.media.session.PlaybackStateCompat;
 import android.view.KeyEvent;
-import androidx.core.content.ContextCompat;
 
 import com.facebook.react.bridge.ReactApplicationContext;
 
@@ -233,8 +232,11 @@ public class MusicControlNotification {
 
         public void forceForeground() {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
-            if (MusicControlModule.INSTANCE == null || MusicControlModule.INSTANCE.notification == null
-                    || MusicControlModule.INSTANCE.nb == null) {
+            // stopControl() nulls these on the React Native module thread, so read each once.
+            MusicControlModule module = MusicControlModule.INSTANCE;
+            MusicControlNotification moduleNotification = module == null ? null : module.notification;
+            NotificationCompat.Builder builder = module == null ? null : module.nb;
+            if (moduleNotification == null || builder == null) {
                 stopSelf();
                 return;
             }
@@ -244,15 +246,15 @@ public class MusicControlNotification {
             // firing stopSelf() and destroying the service mid-setup. If startForeground
             // actually fails due to OS foreground restrictions, the catch below handles it.
             try {
+                notification = moduleNotification.prepareNotification(builder, false);
                 Intent intent = new Intent(this, MusicControlNotification.NotificationService.class);
-                ContextCompat.startForegroundService(this, intent);
-                notification = MusicControlModule.INSTANCE.notification
-                        .prepareNotification(MusicControlModule.INSTANCE.nb, false);
+                // startForegroundService would crash the app if this service stopped before startForeground.
+                startService(intent);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    startForeground(MusicControlModule.INSTANCE.getNotificationId(), notification,
+                    startForeground(module.getNotificationId(), notification,
                             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
                 } else {
-                    startForeground(MusicControlModule.INSTANCE.getNotificationId(), notification);
+                    startForeground(module.getNotificationId(), notification);
                 }
             } catch (Exception ex) {
                 ex.printStackTrace();

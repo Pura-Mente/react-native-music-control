@@ -8,7 +8,6 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.Context;
-import androidx.core.content.ContextCompat;
 import android.content.ServiceConnection;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -219,7 +218,7 @@ public class MusicControlModule extends ReactContextBaseJavaModule {
                     context.bindService(myIntent, connection, Context.BIND_AUTO_CREATE);
                 } catch (Exception ignored) {
                     try {
-                        ContextCompat.startForegroundService(context, myIntent);
+                        context.startService(myIntent);
                     } catch (Exception ignored2) {
                     }
                 }
